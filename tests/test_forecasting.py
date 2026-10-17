@@ -1,4 +1,5 @@
 import pandas as pd
+import pytest
 
 from respirawatch.forecasting import (
     exponential_smoothing_forecast,
@@ -35,3 +36,17 @@ def test_score_forecast_uses_equal_length_horizons() -> None:
     scores = score_forecast(pd.Series([1.0, 2.0]), pd.Series([1.0, 3.0]))
 
     assert scores["mae"] == 0.5
+
+
+def test_smoothing_discloses_fit_failure_and_preserves_fallback_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    from statsmodels.tsa.holtwinters import ExponentialSmoothing
+
+    def fail_fit(self, *args, **kwargs):
+        raise ValueError("Synthetic optimization failure")
+
+    monkeypatch.setattr(ExponentialSmoothing, "fit", fail_fit)
+    values = pd.Series(range(140), index=pd.date_range("2020-01-04", periods=140, freq="W-SAT"))
+    prediction = exponential_smoothing_forecast(values, horizon=4)
+
+    assert prediction.tolist() == seasonal_naive_forecast(values, 4).tolist()
+    assert prediction.attrs == {"fallback_used": True, "fallback_reason": "ValueError"}

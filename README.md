@@ -36,7 +36,9 @@ The project uses weekly positivity, testing volume, rolling averages, Pearson an
 
 ### Forecast evaluation
 
-Prophet is compared with seasonal-naive and exponential-smoothing baselines. Quality is measured with MAE, RMSE, peak-week error, and peak-intensity error over historical held-out windows. A complex model is retained only when it improves meaningfully on the simple baseline across relevant metrics.
+Persistence and seasonal-naive baselines are compared with Holt-Winters and Prophet strategies whose settings are chosen using validation windows inside each training history. The four strategies use matching historical cutoffs and 4-, 8-, and 12-week horizons. Results include error variation across seasons, bootstrap uncertainty, paired comparisons, and explicit smoothing fallback counts.
+
+Short-window maximum errors are reported separately from a fixed-date seasonal-peak protocol for complete July-June seasons. All evaluations are retrospective and use one revised source snapshot. See the [frozen evaluation protocol and artifacts](reports/evaluation/README.md).
 
 ## Data-quality policy
 
@@ -116,10 +118,10 @@ streamlit run app/app.py
 
 1. **Activity overview**: weekly positivity, peak timing, active duration, and descriptive activity summaries.
 2. **Co-circulation**: association screening with an explicit non-causal interpretation boundary.
-3. **Forecast evaluation**: rolling-origin comparisons of seasonal-naive and exponential-smoothing baselines.
+3. **Forecast evaluation**: matched-cutoff comparisons of four strategies, uncertainty estimates, historical forecast plots, and a separate seasonal-peak protocol.
 4. **Methods and limits**: source, transformations, and responsible-use guidance.
 
-The initial backtest found exponential smoothing strongest for RSV, while a seasonal-naive model was more accurate for HMPV. Prophet is included as a research comparator but is not promoted unless it earns that role in backtesting. See [the forecast evaluation summary](reports/forecast_evaluation.md).
+Forecast rankings depend on the pathogen, horizon, and historical period. Smoothing failures are explicitly recorded as seasonal-naive fallbacks, so the result represents the complete strategy. See [the current forecast evaluation summary](reports/forecast_evaluation.md).
 
 ## Limitations and responsible use
 
