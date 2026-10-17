@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import hashlib
 import sys
 import json
 
@@ -15,11 +16,6 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from respirawatch.analysis import activity_summary, audit_weekly_completeness  # noqa: E402
 from respirawatch.features import pairwise_correlations, weekly_positivity_matrix  # noqa: E402
-from respirawatch.forecasting import (  # noqa: E402
-    exponential_smoothing_forecast,
-    rolling_origin_backtest,
-    seasonal_naive_forecast,
-)
 
 
 st.set_page_config(page_title="RespiraWatch", page_icon="RW", layout="wide")
@@ -39,24 +35,123 @@ def format_timestamp(value: pd.Timestamp) -> str:
     return value.tz_convert("UTC").strftime("%d %b %Y") if value.tzinfo else value.strftime("%d %b %Y")
 
 
-@st.cache_data(show_spinner=False)
-def evaluate_forecast_models(target: pd.Series, horizon: int) -> pd.DataFrame:
-    """Run reproducible rolling-origin checks for the dashboard forecast baselines."""
-    models = {
-        "Seasonal naive": seasonal_naive_forecast,
-        "Exponential smoothing": exponential_smoothing_forecast,
-    }
-    rows = []
-    for model_name, forecaster in models.items():
-        # Quarterly cutoffs keep the dashboard responsive while sampling each season.
-        scores = rolling_origin_backtest(target, forecaster, horizon=horizon, step_weeks=13)
-        rows.append(
-            {
-                "model": model_name,
-                **scores[["mae", "rmse", "peak_week_error", "peak_intensity_error"]].mean().to_dict(),
-            }
+def render_forecast_evaluation() -> None:
+    """Present reproducible, precomputed evaluation without fitting on every visit."""
+    directory = PROJECT_ROOT / "reports/evaluation"
+    try:
+        evaluation_manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+        for name, expected in evaluation_manifest["files_sha256"].items():
+            if hashlib.sha256((directory / name).read_bytes()).hexdigest() != expected:
+                st.error("The evaluation package failed its integrity check.")
+                return
+        summary = pd.read_csv(directory / "summary.csv")
+        seasonal = pd.read_csv(directory / "seasonal_peaks.csv")
+    except (FileNotFoundError, KeyError, ValueError):
+        st.warning("Verified forecast evaluation results are not available in this checkout.")
+        return
+
+    through = pd.Timestamp(evaluation_manifest["source_reporting_through"])
+    st.subheader("Forecast evaluation")
+    st.caption(
+        f"Frozen evaluation snapshot through {format_timestamp(through)}. Historical revised data; "
+        "these results do not simulate the original reporting delays. Activity filters do not change this evaluation."
+    )
+    pathogen = st.selectbox("Forecast target", ["RSV", "HMPV"], key="forecast_target")
+    view = st.radio("Evaluation protocol", ["Short horizons", "Seasonal peaks"], horizontal=True, key="forecast_protocol")
+    if view == "Short horizons":
+        horizon = st.select_slider("Forecast horizon (weeks)", options=[4, 8, 12], value=12)
+        results = summary.loc[summary.pathogen.eq(pathogen) & summary.horizon.eq(horizon)].sort_values("mae")
+        winner = results.iloc[0]
+        first, second, third, fourth = st.columns(4)
+        first.metric("Lowest MAE", f"{winner.mae:.2f} pp")
+        second.metric("Window-peak timing error", f"{winner.peak_week_error:.1f} weeks")
+        third.metric("Historical cutoffs", int(winner.origins))
+        fourth.metric("Winning strategy fallbacks", int(winner.fallbacks))
+        st.info(f"{winner['model']} has the lowest mean absolute error at this horizon.")
+        if int(winner.fallbacks):
+            st.warning(
+                f"This strategy used seasonal-naive fallback for {int(winner.fallbacks)} of {int(winner.origins)} "
+                "final fits. Its result describes a fallback strategy, not uninterrupted successful smoothing fits."
+            )
+        if winner["model"] != "Seasonal naive" and winner.difference_interval_low <= 0 <= winner.difference_interval_high:
+            st.warning("Its paired error-difference interval includes zero: the apparent advantage over seasonal naive is uncertain.")
+
+        st.dataframe(
+            results[["model", "mae", "rmse", "mae_sd", "mae_interval_low", "mae_interval_high",
+                     "mae_difference_vs_seasonal_naive", "difference_interval_low", "difference_interval_high",
+                     "peak_week_error", "peak_intensity_error", "fallbacks", "inner_fallbacks"]],
+            column_config={
+                "model": "Strategy", "mae": st.column_config.NumberColumn("MAE (pp)", format="%.3f"),
+                "rmse": st.column_config.NumberColumn("Mean-window RMSE (pp)", format="%.3f"),
+                "mae_sd": st.column_config.NumberColumn("MAE variation (SD)", format="%.3f"),
+                "mae_interval_low": st.column_config.NumberColumn("MAE interval: lower", format="%.3f"),
+                "mae_interval_high": st.column_config.NumberColumn("MAE interval: upper", format="%.3f"),
+                "mae_difference_vs_seasonal_naive": st.column_config.NumberColumn("MAE difference vs seasonal naive", format="%.3f"),
+                "difference_interval_low": st.column_config.NumberColumn("Difference interval: lower", format="%.3f"),
+                "difference_interval_high": st.column_config.NumberColumn("Difference interval: upper", format="%.3f"),
+                "peak_week_error": st.column_config.NumberColumn("Window-peak timing (weeks)", format="%.2f"),
+                "peak_intensity_error": st.column_config.NumberColumn("Window-peak intensity (pp)", format="%.3f"),
+                "fallbacks": "Final-fit fallbacks", "inner_fallbacks": "Selected configuration's tuning fallbacks",
+            },
+            use_container_width=True, hide_index=True,
         )
-    return pd.DataFrame(rows).sort_values("mae").reset_index(drop=True)
+        st.caption(
+            "Intervals are 95% moving-block bootstrap estimates over historical cutoffs, using four consecutive cutoffs "
+            "per block. They describe evaluation uncertainty, not future forecast prediction intervals. Negative paired "
+            "MAE differences favor the named strategy over seasonal naive."
+        )
+        by_season = pd.read_csv(directory / "by_season.csv")
+        by_season = by_season.loc[by_season.pathogen.eq(pathogen) & by_season.horizon.eq(horizon)]
+        st.plotly_chart(px.line(by_season, x="evaluation_season", y="mae", color="model", markers=True,
+                               labels={"evaluation_season": "Season of first forecast week", "mae": "MAE (percentage points)", "model": "Strategy"},
+                               title="Accuracy varies across evaluation seasons"), use_container_width=True)
+        st.dataframe(by_season.rename(columns={"evaluation_season": "Season", "origins": "Cutoffs", "fallbacks": "Fallbacks"}),
+                     use_container_width=True, hide_index=True)
+
+        predictions = pd.read_csv(directory / "predictions.csv", parse_dates=["cutoff_week", "target_week"])
+        predictions = predictions.loc[predictions.pathogen.eq(pathogen) & predictions.lead_week.le(horizon)]
+        cutoffs = sorted(predictions.cutoff_week.unique())
+        cutoff = st.selectbox("Historical forecast issued after", cutoffs, index=len(cutoffs) - 1,
+                              format_func=lambda value: pd.Timestamp(value).strftime("%d %b %Y"))
+        sample = predictions.loc[predictions.cutoff_week.eq(cutoff)]
+        observed = sample[["target_week", "actual"]].drop_duplicates().rename(columns={"actual": "positivity"})
+        observed["Series"] = "Observed"
+        plotted = sample[["target_week", "prediction", "model"]].rename(columns={"prediction": "positivity", "model": "Series"})
+        st.plotly_chart(px.line(pd.concat([observed, plotted], ignore_index=True), x="target_week", y="positivity", color="Series",
+                               markers=True, labels={"target_week": "Reporting week", "positivity": "Test positivity (%)"},
+                               title="Historical forecasts versus observed positivity"), use_container_width=True)
+        st.download_button("Download horizon results", results.to_csv(index=False).encode("utf-8"),
+                           file_name=f"{pathogen.lower()}_{horizon}_week_evaluation.csv", mime="text/csv")
+    else:
+        data = seasonal.loc[seasonal.pathogen.eq(pathogen)].copy()
+        issue = "1 September" if pathogen == "RSV" else "1 December"
+        st.caption(f"Complete July-June seasons. Fixed issue date: {issue}; forecasts cover the remaining season.")
+        st.dataframe(
+            data[["season", "model", "issue_date", "actual_peak_week", "predicted_peak_week", "actual_peak_percent",
+                  "predicted_peak_percent", "season_peak_timing_error", "season_peak_intensity_error", "peak_already_passed", "fallback_used"]],
+            column_config={
+                "season": "Season", "model": "Strategy", "issue_date": "Issue date",
+                "actual_peak_week": "Observed seasonal peak", "predicted_peak_week": "Predicted peak",
+                "actual_peak_percent": st.column_config.NumberColumn("Observed peak (%)", format="%.2f"),
+                "predicted_peak_percent": st.column_config.NumberColumn("Predicted peak (%)", format="%.2f"),
+                "season_peak_timing_error": st.column_config.NumberColumn("Seasonal-peak timing error (weeks)", format="%.2f"),
+                "season_peak_intensity_error": st.column_config.NumberColumn("Seasonal-peak intensity error (pp)", format="%.2f"),
+                "peak_already_passed": "Peak before issue date", "fallback_used": "Fallback used",
+            }, use_container_width=True, hide_index=True,
+        )
+        st.info("Incomplete seasons are excluded. If the observed seasonal maximum occurred before issuance, seasonal-peak errors are left unscored and explicitly flagged.")
+        st.download_button("Download seasonal results", data.to_csv(index=False).encode("utf-8"),
+                           file_name=f"{pathogen.lower()}_seasonal_peaks.csv", mime="text/csv")
+    with st.expander("Evaluation methods and metric definitions"):
+        st.markdown(
+            "MAE is the mean absolute error in percentage points; RMSE weights large errors more heavily. "
+            "Window-peak timing measures the location of the maximum inside a 4-, 8-, or 12-week window. "
+            "Seasonal-peak timing is evaluated separately against a complete July-June season.\n\n"
+            "Outer testing begins after 156 weeks of training, with cutoffs 13 weeks apart. All horizons share "
+            "the same cutoffs. Each tuned strategy selects between two predefined configurations using two "
+            "12-week validation windows entirely inside its training history. Final-fit and tuning fallback "
+            "counts are reported separately. Model predictions are bounded to 0-100 percent."
+        )
 
 
 st.title("RespiraWatch")
@@ -164,48 +259,7 @@ with association_tab:
     )
 
 with forecast_tab:
-    st.subheader("Backtested forecast baselines")
-    st.write("Choose a pathogen and horizon, then evaluate models at historical cutoffs. Lower values are better.")
-    forecast_pathogen = st.selectbox("Pathogen for backtesting", ["RSV", "HMPV"], key="forecast_pathogen")
-    target = (
-        series.loc[series["pathogen"].eq(forecast_pathogen)]
-        .set_index("mmwrweek_end")["percent_pos"]
-        .sort_index()
-    )
-    horizon = st.select_slider("Forecast horizon (weeks)", options=[4, 8, 12], value=12)
-
-    if st.button("Evaluate forecast baselines", type="primary"):
-        try:
-            with st.spinner("Running rolling-origin backtests at historical cutoffs..."):
-                results = evaluate_forecast_models(target, horizon)
-            st.session_state["forecast_results"] = {
-                "pathogen": forecast_pathogen,
-                "horizon": horizon,
-                "results": results,
-            }
-        except Exception as error:
-            st.error(f"The forecast evaluation could not be completed: {error}")
-
-    evaluation = st.session_state.get("forecast_results")
-    if evaluation and evaluation["pathogen"] == forecast_pathogen and evaluation["horizon"] == horizon:
-        results = evaluation["results"]
-        winner = results.iloc[0]
-        first, second, third = st.columns(3)
-        first.metric("Best average error", winner["model"], f"MAE {winner['mae']:.2f}")
-        second.metric("Peak timing error", f"{winner['peak_week_error']:.1f} weeks")
-        third.metric("Peak intensity error", f"{winner['peak_intensity_error']:.2f} points")
-        st.success(
-            f"For {forecast_pathogen} at a {horizon}-week horizon, {winner['model']} has the lowest average error "
-            "on the tested historical cutoffs."
-        )
-        st.dataframe(results, use_container_width=True, hide_index=True)
-    else:
-        st.info("No evaluation has been run for this pathogen and horizon yet.")
-
-    st.caption(
-        "Prophet is evaluated in the research notebook alongside these baselines. It is not displayed here as an "
-        "operational forecast until its backtest is comparable or better for the selected target and horizon."
-    )
+    render_forecast_evaluation()
 
 with methods_tab:
     st.subheader("Snapshot audit")
@@ -250,7 +304,10 @@ not community prevalence or clinical severity. Recent values can be revised. The
   It does not process patient-level data.
 
 ### Forecast evaluation
-Seasonal-naive and exponential-smoothing models are evaluated with rolling-origin backtests. Metrics include MAE,
-RMSE, peak-week error, and peak-intensity error. Forecasts are experimental surveillance support, not clinical guidance.
+Persistence, seasonal naive, tuned Holt-Winters, and tuned Prophet use identical historical cutoffs. Model settings
+are selected using earlier validation windows inside each training history. Error dispersion, moving-block bootstrap
+intervals, and fallback counts are reported. A fixed-date protocol evaluates complete July-June seasonal peaks separately.
+Evaluation uses an independently frozen, hashed source snapshot with recorded software versions. It uses revised
+historical observations and does not recreate data available at the time. Forecasts are experimental surveillance support.
 """
     )
