@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use RespiraWatch, please cite the project and its CDC NREVSS data source."
+title: "RespiraWatch: Reproducible Respiratory Virus Surveillance Analytics"
+version: 0.1.0
+date-released: 2026-10-17
+authors:
+  - family-names: Krishna
+    given-names: Gokul
+license: MIT
+repository-code: "https://github.com/gokul-debugger/respirawatch"

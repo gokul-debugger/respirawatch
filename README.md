@@ -1,0 +1,137 @@
+# RespiraWatch
+
+RespiraWatch is a reproducible public-health surveillance project for analyzing weekly U.S. respiratory-virus laboratory data. It studies circulation patterns for respiratory syncytial virus (RSV), human metapneumovirus (HMPV), rhinovirus/enterovirus (RV/EV), SARS-CoV-2, adenovirus, parainfluenza, and common human coronaviruses.
+
+It is a population-level surveillance and analytics tool. It does not diagnose infection, estimate individual risk, or provide medical advice.
+
+## Research objectives
+
+1. Measure peak positivity, timing, activity area, and active duration for each pathogen during a selected reporting window.
+2. Compare the first 40 reporting weeks of RV/EV and SARS-CoV-2 activity across calendar years.
+3. Describe co-circulation and lead-lag patterns without claiming biological causation.
+4. Evaluate RSV and HMPV seasonal-peak forecasting through historical rolling-origin backtests.
+5. Rank pathogen activity with transparent descriptive metrics rather than a black-box score.
+
+## Data source
+
+The project uses the CDC National Respiratory and Enteric Virus Surveillance System (NREVSS) percent-positivity dataset. It contains aggregate weekly NAAT testing and detection data from participating U.S. laboratories. This first release analyzes the national series. These voluntary surveillance data are not infection prevalence or incidence estimates.
+
+- Dataset: https://data.cdc.gov/Laboratory-Surveillance/Percent-positivity-of-respiratory-viruses-by-nucle/rgnm-fkqb
+- API endpoint: https://data.cdc.gov/resource/rgnm-fkqb.json
+- Source documentation: https://www.cdc.gov/surveillance/nrevss/index.html
+
+## Analysis protocol
+
+### Pathogen definitions
+
+The first release tracks the seven groups supplied by the source endpoint: RSV, HMPV, RV/EV, SARS-CoV-2, adenovirus, parainfluenza, and common human coronaviruses. Influenza will only be added through a separately documented FluView integration, rather than mixing sources with incompatible methods.
+
+### Dominance and duration
+
+Each pathogen is summarized by maximum weekly percent positivity, peak week, mean positivity, area under the weekly positivity curve, and number of weeks at or above a clearly displayed activity threshold.
+
+### Trend and co-circulation analysis
+
+The project uses weekly positivity, testing volume, rolling averages, Pearson and Spearman association, and lagged correlation. Results are described as association or temporal displacement only. Surveillance data alone cannot establish viral competition, replacement, or causation.
+
+### Forecast evaluation
+
+Prophet is compared with seasonal-naive and exponential-smoothing baselines. Quality is measured with MAE, RMSE, peak-week error, and peak-intensity error over historical held-out windows. A complex model is retained only when it improves meaningfully on the simple baseline across relevant metrics.
+
+## Data-quality policy
+
+- Preserve every local CDC snapshot and its retrieval manifest.
+- Select national combined-parent rows only, preventing subtype double counting.
+- Convert reporting-week dates into both continuous and calendar-year ordering.
+- Treat missingness, zero tests, and unavailable values as distinct states.
+- Never impute target values in forecast evaluation.
+- Allow descriptive chart interpolation only when justified and labeled.
+- Flag recent surveillance observations as provisional because reporting can be revised.
+
+## Live refresh design
+
+`scripts/refresh_data.py` retrieves the official Socrata API data, records provenance, and saves a dated local source snapshot. `scripts/build_processed_data.py` regenerates derived national analysis tables from that named snapshot.
+
+The Streamlit dashboard loads a versioned national CDC snapshot, shows its reporting and generation timestamps, and does not collect patient data. A scheduled GitHub Actions workflow refreshes that snapshot weekly and commits it only when the source has changed.
+
+## Project structure
+
+```text
+respirawatch/
+├── .github/workflows/validate.yml
+├── app/app.py
+├── data/
+│   ├── app/                         # Versioned national dashboard snapshot
+│   ├── raw/                         # Local source snapshots, ignored by Git
+│   └── processed/                   # Regenerated analysis tables, ignored by Git
+├── notebooks/
+│   ├── 01_data_audit_and_preparation.ipynb
+│   ├── 02_dominance_and_trends.ipynb
+│   ├── 03_forecast_backtesting.ipynb
+│   └── 04_cocirculation_and_anomalies.ipynb
+├── scripts/
+│   ├── build_processed_data.py
+│   ├── build_dashboard_snapshot.py
+│   ├── refresh_dashboard_snapshot.py
+│   └── refresh_data.py
+├── src/respirawatch/
+│   ├── analysis.py
+│   ├── cdc_data.py
+│   ├── features.py
+│   └── forecasting.py
+├── tests/
+├── CITATION.cff
+├── CONTRIBUTING.md
+├── LICENSE
+└── pyproject.toml
+```
+
+## Run locally
+
+Python 3.12 is recommended for the most predictable Prophet installation.
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]"
+python scripts/refresh_data.py
+python scripts/build_processed_data.py
+python scripts/build_dashboard_snapshot.py
+```
+
+Open the research notebooks in sequence:
+
+```bash
+jupyter lab
+```
+
+Then run the dashboard:
+
+```bash
+streamlit run app/app.py
+```
+
+## Dashboard views
+
+1. **Activity overview**: weekly positivity, peak timing, active duration, and descriptive activity summaries.
+2. **Co-circulation**: association screening with an explicit non-causal interpretation boundary.
+3. **Forecast evaluation**: rolling-origin comparisons of seasonal-naive and exponential-smoothing baselines.
+4. **Methods and limits**: source, transformations, and responsible-use guidance.
+
+The initial backtest found exponential smoothing strongest for RSV, while a seasonal-naive model was more accurate for HMPV. Prophet is included as a research comparator but is not promoted unless it earns that role in backtesting. See [the forecast evaluation summary](reports/forecast_evaluation.md).
+
+## Limitations and responsible use
+
+NREVSS is a voluntary sentinel laboratory system. Testing availability, participating laboratories, healthcare-seeking behavior, and source revisions can influence the signals. The project cannot estimate infection prevalence, determine individual infection status, or establish a causal relationship between pathogens.
+
+Forecasts are experimental surveillance-support outputs. They must not guide clinical care or replace public-health expertise.
+
+## Citation
+
+If you build on RespiraWatch, cite the project and the CDC NREVSS data source. See [CITATION.cff](CITATION.cff).
+
+## Author
+
+Gokul Krishna  
+GitHub: [gokul-debugger](https://github.com/gokul-debugger)
