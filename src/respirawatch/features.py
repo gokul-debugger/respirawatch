@@ -48,7 +48,10 @@ def pairwise_correlations(matrix: pd.DataFrame, min_periods: int = 20) -> pd.Dat
                 "spearman_r": paired[left].corr(paired[right], method="spearman"),
             }
         )
-    return pd.DataFrame(results).sort_values("pearson_r", key=lambda values: values.abs(), ascending=False)
+    columns = ["pathogen_a", "pathogen_b", "overlapping_weeks", "pearson_r", "spearman_r"]
+    return pd.DataFrame(results, columns=columns).sort_values(
+        "pearson_r", key=lambda values: values.abs(), ascending=False
+    )
 
 
 def lagged_correlations(matrix: pd.DataFrame, max_lag_weeks: int = 12, min_periods: int = 20) -> pd.DataFrame:
@@ -72,4 +75,7 @@ def lagged_correlations(matrix: pd.DataFrame, max_lag_weeks: int = 12, min_perio
                     "pearson_r": paired.iloc[:, 0].corr(paired.iloc[:, 1]),
                 }
             )
-    return pd.DataFrame(rows).sort_values("pearson_r", key=lambda values: values.abs(), ascending=False)
+    columns = ["pathogen_a", "pathogen_b", "lag_weeks", "overlapping_weeks", "pearson_r"]
+    return pd.DataFrame(rows, columns=columns).sort_values(
+        "pearson_r", key=lambda values: values.abs(), ascending=False
+    )
