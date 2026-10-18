@@ -4,6 +4,8 @@ RespiraWatch is a reproducible public-health surveillance project for analyzing 
 
 It is a population-level surveillance and analytics tool. It does not diagnose infection, estimate individual risk, or provide medical advice.
 
+[Open the hosted dashboard](https://respirawatch.streamlit.app/). Viewer access is controlled through Streamlit's sharing settings; deployment does not make the source repository public.
+
 ## Research objectives
 
 1. Measure peak positivity, timing, activity area, and active duration for each pathogen during a selected reporting window.
