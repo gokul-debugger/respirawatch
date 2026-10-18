@@ -114,6 +114,12 @@ Then run the dashboard:
 streamlit run app/app.py
 ```
 
+## Deploy the dashboard
+
+On Streamlit Community Cloud, select repository `gokul-debugger/respirawatch`, branch `main`, and entrypoint `app/app.py`. Choose Python 3.12 in Advanced settings. No secrets or patient data are required.
+
+The entrypoint's `app/requirements.txt` installs only dashboard dependencies. Forecast evaluation is loaded from versioned results rather than trained during app startup. For a dashboard-only local installation, use `python -m pip install -r app/requirements.txt` and then `streamlit run app/app.py`; source-data retrieval and notebook execution require the full research environment above.
+
 ## Dashboard views
 
 1. **Activity overview**: weekly positivity, peak timing, active duration, and descriptive activity summaries.

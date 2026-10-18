@@ -11,6 +11,18 @@ permissions:
   contents: read
 
 jobs:
+  dashboard-runtime-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install only dashboard dependencies and test tooling
+        run: python -m pip install -r app/requirements.txt pytest
+      - name: Exercise the dashboard without research dependencies
+        run: python -m pytest tests/test_app.py
+
   test-and-source-check:
     runs-on: ubuntu-latest
     steps:

@@ -194,6 +194,10 @@ window = series.loc[
     & series["mmwrweek_end"].between(start_date, end_date)
 ].copy()
 
+if window.empty:
+    st.warning("No observations match these pathogens and dates. Choose a wider reporting window.")
+    st.stop()
+
 overview_tab, association_tab, forecast_tab, methods_tab = st.tabs(
     ["Activity overview", "Co-circulation", "Forecast evaluation", "Methods and limits"]
 )
