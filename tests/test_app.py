@@ -37,3 +37,13 @@ def test_dashboard_handles_window_without_reporting_weeks() -> None:
 
     assert not app.exception
     assert any("No observations match" in warning.value for warning in app.warning)
+
+
+def test_dashboard_distinguishes_no_testing_from_measured_zero_positivity() -> None:
+    app = AppTest.from_file(str(APP), default_timeout=30).run()
+    app.multiselect[0].set_value(["SARS-COV-2"])
+    app.date_input[0].set_value(("2020-01-04", "2020-01-25")).run()
+
+    assert not app.exception
+    assert any(metric.label == "Highest observed peak" and metric.value == "Unavailable" for metric in app.metric)
+    assert any("No valid positivity measurements" in message.value for message in app.warning)

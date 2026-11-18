@@ -46,8 +46,11 @@ Short-window maximum errors are reported separately from a fixed-date seasonal-p
 
 - Preserve every local CDC snapshot and its retrieval manifest.
 - Select national combined-parent rows only, preventing subtype double counting.
-- Convert reporting-week dates into both continuous and calendar-year ordering.
-- Treat missingness, zero tests, and unavailable values as distinct states.
+- Derive continuous and calendar-year reporting-week positions from Saturday dates, retaining gaps and partial-year offsets.
+- Preserve source metric values in `*_raw` columns and distinguish suppressed (`*`), unavailable (`.`), missing, and zero-test states.
+  Older numeric snapshots cannot recover source markers that were already discarded.
+- Treat positivity as undefined when no tests were performed. Retain valid published positivity when only its counts are suppressed.
+- Report internal and trailing reporting gaps separately; never fill absent weeks with zero or compress their calendar positions.
 - Never impute target values in forecast evaluation.
 - Allow descriptive chart interpolation only when justified and labeled.
 - Flag recent surveillance observations as provisional because reporting can be revised.

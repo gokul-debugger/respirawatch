@@ -6,10 +6,26 @@ from itertools import combinations
 
 import pandas as pd
 
+from respirawatch.cdc_data import normalize_nrevss_metrics
+
+
+def _complete_weekly_matrix(matrix: pd.DataFrame) -> pd.DataFrame:
+    """Expose absent dates as missing rows, never as observed zero values."""
+    if matrix.empty:
+        return matrix
+    if not isinstance(matrix.index, pd.DatetimeIndex) or matrix.index.hasnans or matrix.index.has_duplicates:
+        raise ValueError("Weekly associations require unique, non-missing reporting dates.")
+    matrix = matrix.sort_index()
+    calendar = pd.date_range(matrix.index.min(), matrix.index.max(), freq="7D", name=matrix.index.name)
+    if not matrix.index.isin(calendar).all():
+        raise ValueError("Reporting dates must lie on a consistent weekly calendar.")
+    return matrix.reindex(calendar)
+
 
 def weekly_positivity_matrix(series: pd.DataFrame) -> pd.DataFrame:
     """Return a pathogen-by-week positivity matrix without imputation."""
-    return (
+    series = normalize_nrevss_metrics(series)
+    return _complete_weekly_matrix(
         series.pivot(index="mmwrweek_end", columns="pathogen", values="percent_pos")
         .sort_index()
         .rename_axis(index="week_end", columns="pathogen")
@@ -24,11 +40,12 @@ def activity_ranking(summary: pd.DataFrame) -> pd.DataFrame:
     ranking = summary.copy()
     components = ["peak_percent_positive", "activity_area", "weeks_at_or_above_threshold"]
     for column in components:
-        maximum = ranking[column].max()
-        ranking[f"normalized_{column}"] = ranking[column] / maximum if maximum else 0.0
+        values = ranking[column].astype(float)
+        maximum = values.max()
+        ranking[f"normalized_{column}"] = values / maximum if pd.notna(maximum) and maximum > 0 else values * 0
     ranking["descriptive_activity_score"] = ranking[
         [f"normalized_{column}" for column in components]
-    ].mean(axis=1)
+    ].mean(axis=1, skipna=False)
     return ranking.sort_values("descriptive_activity_score", ascending=False).reset_index(drop=True)
 
 
@@ -60,10 +77,11 @@ def lagged_correlations(matrix: pd.DataFrame, max_lag_weeks: int = 12, min_perio
     A positive lag means pathogen A is shifted forward before comparison with
     pathogen B. These estimates show temporal alignment, never causality.
     """
+    matrix = _complete_weekly_matrix(matrix)
     rows: list[dict[str, float | int | str]] = []
     for left, right in combinations(matrix.columns, 2):
         for lag in range(-max_lag_weeks, max_lag_weeks + 1):
-            paired = pd.concat([matrix[left].shift(lag), matrix[right]], axis=1).dropna()
+            paired = pd.concat([matrix[left].shift(lag, freq="7D"), matrix[right]], axis=1).dropna()
             if len(paired) < min_periods:
                 continue
             rows.append(

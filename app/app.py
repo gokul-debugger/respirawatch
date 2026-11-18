@@ -14,7 +14,7 @@ import streamlit as st
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from respirawatch.analysis import activity_summary, audit_weekly_completeness  # noqa: E402
+from respirawatch.analysis import activity_summary, audit_weekly_completeness, load_snapshot  # noqa: E402
 from respirawatch.features import pairwise_correlations, weekly_positivity_matrix  # noqa: E402
 
 
@@ -25,8 +25,7 @@ st.set_page_config(page_title="RespiraWatch", page_icon="RW", layout="wide")
 def load_dashboard_snapshot() -> tuple[pd.DataFrame, dict[str, object]]:
     """Load the versioned official CDC snapshot shipped with the dashboard."""
     data_dir = PROJECT_ROOT / "data" / "app"
-    frame = pd.read_csv(data_dir / "national_weekly_series.csv", parse_dates=["mmwrweek_end"])
-    frame["mmwrweek_end"] = pd.to_datetime(frame["mmwrweek_end"], utc=True)
+    frame = load_snapshot(data_dir / "national_weekly_series.csv")
     manifest = json.loads((data_dir / "national_weekly_series_manifest.json").read_text(encoding="utf-8"))
     return frame, manifest
 
@@ -208,10 +207,14 @@ with overview_tab:
     first, second, third, fourth = st.columns(4)
     first.metric("Pathogens selected", len(selected_pathogens))
     second.metric("Weeks analysed", window["mmwrweek_end"].nunique())
-    if not summary.empty:
-        leader = summary.iloc[0]
+    valid_peaks = summary.dropna(subset=["peak_percent_positive"])
+    if not valid_peaks.empty:
+        leader = valid_peaks.iloc[0]
         third.metric("Highest observed peak", f"{leader['peak_percent_positive']:.1f}%", leader["pathogen_label"])
-        fourth.metric("Latest week", format_timestamp(latest_week))
+    else:
+        third.metric("Highest observed peak", "Unavailable")
+        st.warning("No valid positivity measurements are available for the selected pathogens and dates.")
+    fourth.metric("Latest week", format_timestamp(latest_week))
 
     chart = px.line(
         window,
@@ -229,6 +232,7 @@ with overview_tab:
         summary[
             [
                 "pathogen_label",
+                "weeks_observed",
                 "peak_percent_positive",
                 "peak_week",
                 "mean_percent_positive",
@@ -273,7 +277,7 @@ with methods_tab:
     first.metric("Snapshot rows", f"{int(manifest['rows']):,}")
     second.metric("National pathogens", series["pathogen"].nunique())
     third.metric("Reporting through", format_timestamp(source_week))
-    fourth.metric("Unexplained weekly gaps", int(audit["missing_reporting_weeks_within_observation_window"].sum()))
+    fourth.metric("Unexplained weekly gaps", int(audit["missing_reporting_weeks_since_first_observation"].sum()))
     st.caption(
         f"Source: {manifest['source']} | Source snapshot: {manifest['source_snapshot']} | "
         f"Generated: {pd.Timestamp(manifest['generated_at_utc']).strftime('%d %b %Y %H:%M UTC')}"
@@ -287,7 +291,12 @@ with methods_tab:
                 "first_week",
                 "last_week",
                 "missing_reporting_weeks_within_observation_window",
+                "weeks_after_last_observation",
                 "missing_percent_positive",
+                "zero_test_weeks",
+                "suppressed_tests",
+                "unavailable_tests",
+                "unspecified_missing_tests",
             ]
         ],
         use_container_width=True,
@@ -302,7 +311,10 @@ not community prevalence or clinical severity. Recent values can be revised. The
 
 ### Data treatment
 - National combined-series rows are used to prevent subtype double counting.
-- Missing, zero-test, and unavailable observations are treated as different states.
+- New imports retain raw source markers and distinguish suppressed, unavailable, missing, and zero-test observations.
+  Older snapshots cannot recover source markers that were previously discarded.
+- Positivity is undefined when no tests were performed; valid source positivity is retained when only its counts are suppressed.
+- Missing reporting weeks remain gaps. They are not compressed into adjacent weeks or filled with zero.
 - No target values are imputed for model evaluation.
 - The dashboard ships a versioned national snapshot, refreshed from the official public CDC API on a scheduled workflow.
   It does not process patient-level data.
