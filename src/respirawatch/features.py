@@ -35,12 +35,20 @@ def weekly_positivity_matrix(series: pd.DataFrame) -> pd.DataFrame:
 def activity_ranking(summary: pd.DataFrame) -> pd.DataFrame:
     """Rank descriptive pathogen activity with transparent equal-weight components.
 
+    Only complete summaries on one shared calendar and threshold are eligible.
+    Incomplete rows remain visible but cannot affect component normalization.
     The score is a communication aid, not a clinical severity or risk score.
     """
     ranking = summary.copy()
+    metadata = ["window_start", "window_end", "expected_weeks", "threshold_percent"]
+    if not set(["coverage_complete", *metadata]).issubset(ranking.columns):
+        raise ValueError("Coverage-aware ranking requires summaries from activity_summary.")
+    if len(ranking[metadata].drop_duplicates()) > 1:
+        raise ValueError("Activity ranking requires one shared reporting calendar and threshold.")
+    ranking["ranking_eligible"] = ranking["coverage_complete"].fillna(False).astype(bool)
     components = ["peak_percent_positive", "activity_area", "weeks_at_or_above_threshold"]
     for column in components:
-        values = ranking[column].astype(float)
+        values = ranking[column].astype(float).where(ranking["ranking_eligible"])
         maximum = values.max()
         ranking[f"normalized_{column}"] = values / maximum if pd.notna(maximum) and maximum > 0 else values * 0
     ranking["descriptive_activity_score"] = ranking[

@@ -45,5 +45,40 @@ def test_dashboard_distinguishes_no_testing_from_measured_zero_positivity() -> N
     app.date_input[0].set_value(("2020-01-04", "2020-01-25")).run()
 
     assert not app.exception
-    assert any(metric.label == "Highest observed peak" and metric.value == "Unavailable" for metric in app.metric)
+    assert any(metric.label == "Observed peak" and metric.value == "Unavailable" for metric in app.metric)
     assert any("No valid positivity measurements" in message.value for message in app.warning)
+
+
+def test_dashboard_exposes_coverage_and_continuous_duration() -> None:
+    app = AppTest.from_file(str(APP), default_timeout=30).run()
+
+    assert not app.exception
+    coverage = next(table.value for table in app.dataframe if "coverage_percent" in table.value)
+    sars = coverage.loc[coverage.pathogen_label.eq("SARS-CoV-2")].iloc[0]
+    assert sars.coverage_percent < 100 and sars.weeks_observed < sars.expected_weeks
+    assert any("Incomplete coverage" in message.value for message in app.warning)
+    assert any("longest_active_run_weeks" in table.value for table in app.dataframe)
+
+
+def test_shared_activity_period_uses_selected_pathogens_and_preserves_forecast_default() -> None:
+    app = AppTest.from_file(str(APP), default_timeout=30).run()
+    app.multiselect[0].set_value(["RSV", "HMPV"])
+    app.radio(key="activity_period").set_value("Shared observation period").run()
+
+    assert not app.exception
+    coverage = next(table.value for table in app.dataframe if "coverage_percent" in table.value)
+    assert len(coverage) == 2 and coverage.coverage_percent.eq(100).all()
+    assert app.radio(key="forecast_protocol").value == "Short horizons"
+    results = next(table.value for table in app.dataframe if "mae_difference_vs_seasonal_naive" in table.value)
+    assert "Tuned Holt-Winters v2" not in results.model.tolist()
+
+
+def test_no_shared_activity_period_does_not_hide_forecast_evaluation() -> None:
+    app = AppTest.from_file(str(APP), default_timeout=30).run()
+    app.multiselect[0].set_value(["SARS-COV-2"])
+    app.date_input[0].set_value(("2020-01-04", "2020-01-25"))
+    app.radio(key="activity_period").set_value("Shared observation period").run()
+
+    assert not app.exception
+    assert any("No shared observation period" in message.value for message in app.warning)
+    assert any(heading.value == "Forecast evaluation" for heading in app.subheader)

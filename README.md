@@ -30,7 +30,13 @@ The first release tracks the seven groups supplied by the source endpoint: RSV, 
 
 ### Dominance and duration
 
-Each pathogen is summarized by maximum weekly percent positivity, peak week, mean positivity, area under the weekly positivity curve, and number of weeks at or above a clearly displayed activity threshold.
+Each pathogen is summarized by observed maximum weekly percent positivity, peak week, mean positivity, the observed weekly positivity sum (percentage-point weeks), and total weeks at or above a clearly displayed descriptive activity threshold.
+
+Coverage is measured against every Saturday in the requested window, including leading, interior, and trailing weeks without reports. Reported rows without usable positivity are counted separately; valid measured zeros remain usable. Observed sums, active-week counts, and peaks can be incomplete when coverage is below 100% and are not estimates of missing activity.
+
+The optional shared observation period trims to the overlap of each selected pathogen's first and last usable week within the requested dates. It retains interior gaps rather than deleting or imputing them. Composite activity rankings require complete coverage on the same calendar and threshold; incomplete series remain visible but unscored and do not affect normalization. Matching weeks does not harmonize testing populations across pathogens or turn positivity into prevalence.
+
+Continuous duration is the longest observed run of consecutive Saturday weeks at or above the threshold, distinct from the total number of active weeks. Missing, suppressed, unavailable, and zero-test positivity break observed runs without being interpreted as measured inactivity. A run touching a window edge or an adjacent unknown week is flagged as potentially extending beyond its observed boundaries. Tied longest runs and peaks use the earliest occurrence. No usable observations produce an unscored duration, not a measured zero.
 
 ### Trend and co-circulation analysis
 

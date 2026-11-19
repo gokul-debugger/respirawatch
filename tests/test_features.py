@@ -81,14 +81,17 @@ def test_ranking_keeps_missing_activity_unscored_but_measured_zero_valid(nationa
     from respirawatch.analysis import activity_summary
 
     source = national_series.loc[national_series.pathogen.eq("SARS-COV-2")].iloc[:4]
-    summary = activity_summary(source, start="2020-01-01", end="2020-02-01")
+    summary = activity_summary(source, start="2020-01-04", end="2020-01-25")
     assert activity_ranking(summary).descriptive_activity_score.isna().all()
-    measured_zero = summary.copy()
+    measured_zero = source.copy()
     measured_zero["pathogen"] = "RSV"
-    for column in ("peak_percent_positive", "activity_area", "weeks_at_or_above_threshold"):
-        measured_zero[column] = 0
+    measured_zero["pathogen_label"] = "RSV"
+    measured_zero[["tests", "tests_raw"]] = 100
+    measured_zero[["detections", "detections_raw"]] = 0
+    measured_zero[["percent_pos", "percent_pos_raw"]] = 0.0
+    measured_summary = activity_summary(measured_zero, start="2020-01-04", end="2020-01-25")
 
-    ranking = activity_ranking(pd.concat([summary, measured_zero], ignore_index=True)).set_index("pathogen")
+    ranking = activity_ranking(pd.concat([summary, measured_summary], ignore_index=True)).set_index("pathogen")
 
     assert ranking.loc["RSV", "descriptive_activity_score"] == 0.0
     assert pd.isna(ranking.loc["SARS-COV-2", "descriptive_activity_score"])

@@ -34,6 +34,86 @@ def format_timestamp(value: pd.Timestamp) -> str:
     return value.tz_convert("UTC").strftime("%d %b %Y") if value.tzinfo else value.strftime("%d %b %Y")
 
 
+def render_activity_overview(series: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp, threshold: float) -> None:
+    """Present observed activity with explicit calendar coverage and run boundaries."""
+    period = st.radio("Activity comparison period", ["Requested window", "Shared observation period"],
+                      horizontal=True, key="activity_period")
+    try:
+        summary = activity_summary(
+            series, start=start, end=end, activity_threshold=threshold,
+            comparison_mode="common" if period == "Shared observation period" else "available",
+        )
+    except ValueError as error:
+        st.warning(str(error))
+        return
+
+    first, second, third, fourth = st.columns(4)
+    first.metric("Pathogens", len(summary))
+    second.metric("Expected weeks", int(summary.expected_weeks.iloc[0]))
+    valid_peaks = summary.dropna(subset=["peak_percent_positive"])
+    if not valid_peaks.empty:
+        leader = valid_peaks.iloc[0]
+        third.metric("Observed peak", f"{leader['peak_percent_positive']:.1f}%")
+    else:
+        third.metric("Observed peak", "Unavailable")
+        st.warning("No valid positivity measurements are available for the selected pathogens and dates.")
+    fourth.metric("Measurements", int(summary.weeks_observed.sum()))
+    st.caption(f"Reporting period: {summary.window_start.iloc[0]} to {summary.window_end.iloc[0]}.")
+    if not summary.coverage_complete.all():
+        st.warning("Incomplete coverage: activity sums and active-week counts are observed-only totals, "
+                   "and observed peaks can miss unreported activity. Incomplete series are ineligible for composite ranking.")
+
+    calendar = pd.date_range(summary.window_start.iloc[0], summary.window_end.iloc[0], freq="W-SAT", tz="UTC")
+    matrix = weekly_positivity_matrix(series).reindex(calendar)
+    plotted = matrix.rename_axis(index="mmwrweek_end").reset_index().melt(
+        id_vars="mmwrweek_end", var_name="pathogen", value_name="percent_pos",
+    )
+    labels = series.drop_duplicates("pathogen").set_index("pathogen").pathogen_label
+    plotted["pathogen_label"] = plotted.pathogen.map(labels)
+    chart = px.line(
+        plotted, x="mmwrweek_end", y="percent_pos", color="pathogen_label",
+        labels={"mmwrweek_end": "Reporting week", "percent_pos": "Percent positive", "pathogen_label": "Pathogen"},
+        title="Weekly laboratory test positivity",
+    )
+    chart.update_traces(connectgaps=False)
+    chart.update_layout(legend_title_text="Pathogen", hovermode="x unified")
+    st.plotly_chart(chart, use_container_width=True)
+
+    st.subheader("Coverage by pathogen")
+    st.dataframe(
+        summary[["pathogen_label", "coverage_percent", "weeks_observed", "expected_weeks", "weeks_reported",
+                 "weeks_without_reports", "weeks_with_unusable_positivity"]],
+        column_config={
+            "pathogen_label": "Pathogen", "expected_weeks": "Expected weeks", "weeks_reported": "Reported weeks",
+            "weeks_observed": "Usable weeks", "coverage_percent": st.column_config.NumberColumn("Coverage (%)", format="%.1f"),
+            "weeks_without_reports": "Weeks without rows", "weeks_with_unusable_positivity": "Rows without usable positivity",
+        }, use_container_width=True, hide_index=True,
+    )
+    st.subheader("Peak and duration summary")
+    st.dataframe(
+        summary[["pathogen_label", "weeks_at_or_above_threshold", "longest_active_run_weeks",
+                 "peak_percent_positive", "peak_week", "mean_percent_positive", "activity_area"]],
+        column_config={
+            "pathogen_label": "Pathogen", "peak_percent_positive": "Observed peak (%)", "peak_week": "Peak week",
+            "mean_percent_positive": "Observed mean (%)", "activity_area": "Observed positivity sum (pp-weeks)",
+            "weeks_at_or_above_threshold": "Active weeks", "longest_active_run_weeks": "Longest spell (weeks)",
+        }, use_container_width=True, hide_index=True,
+    )
+    with st.expander("Observed activity spells"):
+        st.dataframe(
+            summary[["pathogen_label", "active_spell_count", "longest_active_run_start", "longest_active_run_end",
+                     "longest_run_left_censored", "longest_run_right_censored"]],
+            column_config={
+                "pathogen_label": "Pathogen", "active_spell_count": "Observed spells",
+                "longest_active_run_start": "Longest spell: first week", "longest_active_run_end": "Longest spell: last week",
+                "longest_run_left_censored": "May extend earlier", "longest_run_right_censored": "May extend later",
+            }, use_container_width=True, hide_index=True,
+        )
+    st.caption("Active means measured positivity at or above the selected descriptive threshold. Missing or unusable weeks "
+               "break observed spells; a window edge or adjacent missing week leaves the spell boundary uncertain. "
+               "Shared periods trim first/last valid weeks only, retaining interior gaps. Earliest weeks break peak and spell ties.")
+
+
 def render_forecast_evaluation() -> None:
     """Present reproducible, precomputed evaluation without fitting on every visit."""
     directory = PROJECT_ROOT / "reports/evaluation"
@@ -202,47 +282,7 @@ overview_tab, association_tab, forecast_tab, methods_tab = st.tabs(
 )
 
 with overview_tab:
-    summary = activity_summary(series, start=start_date, end=end_date, activity_threshold=threshold)
-    summary = summary.loc[summary["pathogen"].isin(selected_pathogens)]
-    first, second, third, fourth = st.columns(4)
-    first.metric("Pathogens selected", len(selected_pathogens))
-    second.metric("Weeks analysed", window["mmwrweek_end"].nunique())
-    valid_peaks = summary.dropna(subset=["peak_percent_positive"])
-    if not valid_peaks.empty:
-        leader = valid_peaks.iloc[0]
-        third.metric("Highest observed peak", f"{leader['peak_percent_positive']:.1f}%", leader["pathogen_label"])
-    else:
-        third.metric("Highest observed peak", "Unavailable")
-        st.warning("No valid positivity measurements are available for the selected pathogens and dates.")
-    fourth.metric("Latest week", format_timestamp(latest_week))
-
-    chart = px.line(
-        window,
-        x="mmwrweek_end",
-        y="percent_pos",
-        color="pathogen_label",
-        labels={"mmwrweek_end": "Reporting week", "percent_pos": "Percent positive", "pathogen_label": "Pathogen"},
-        title="Weekly laboratory test positivity",
-    )
-    chart.update_layout(legend_title_text="Pathogen", hovermode="x unified")
-    st.plotly_chart(chart, use_container_width=True)
-
-    st.subheader("Peak and duration summary")
-    st.dataframe(
-        summary[
-            [
-                "pathogen_label",
-                "weeks_observed",
-                "peak_percent_positive",
-                "peak_week",
-                "mean_percent_positive",
-                "activity_area",
-                "weeks_at_or_above_threshold",
-            ]
-        ],
-        use_container_width=True,
-        hide_index=True,
-    )
+    render_activity_overview(series.loc[series.pathogen.isin(selected_pathogens)], start_date, end_date, threshold)
 
 with association_tab:
     matrix = weekly_positivity_matrix(window)

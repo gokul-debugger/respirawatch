@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+from numbers import Real
 from pathlib import Path
 
 import pandas as pd
@@ -122,41 +124,120 @@ def audit_weekly_completeness(series: pd.DataFrame) -> pd.DataFrame:
     return audit.sort_values("pathogen_label").reset_index(drop=True)
 
 
+def _activity_spells(values: pd.Series, threshold: float) -> dict[str, object]:
+    """Describe observed runs; unknown weeks split runs rather than imply inactivity."""
+    measured = values.notna().any()
+    result = {
+        "active_spell_count": 0 if measured else pd.NA,
+        "longest_active_run_weeks": 0 if measured else pd.NA,
+        "longest_active_run_start": None,
+        "longest_active_run_end": None,
+        "longest_run_left_censored": pd.NA,
+        "longest_run_right_censored": pd.NA,
+    }
+    active = values.ge(threshold)
+    if not active.any():
+        return result
+    starts = active & ~active.shift(fill_value=False)
+    groups = active.ne(active.shift(fill_value=False)).cumsum()
+    longest_group = active.groupby(groups).sum().idxmax()
+    run = values.index[groups.eq(longest_group) & active]
+    first, last = values.index.get_loc(run[0]), values.index.get_loc(run[-1])
+    result.update(
+        active_spell_count=int(starts.sum()),
+        longest_active_run_weeks=len(run),
+        longest_active_run_start=run[0].date().isoformat(),
+        longest_active_run_end=run[-1].date().isoformat(),
+        longest_run_left_censored=first == 0 or pd.isna(values.iloc[first - 1]),
+        longest_run_right_censored=last == len(values) - 1 or pd.isna(values.iloc[last + 1]),
+    )
+    return result
+
+
 def activity_summary(
     series: pd.DataFrame,
     *,
     start: str | pd.Timestamp,
     end: str | pd.Timestamp,
     activity_threshold: float = 3.0,
+    comparison_mode: str = "available",
 ) -> pd.DataFrame:
-    """Calculate transparent peak and duration metrics for a reporting window."""
+    """Summarize observed activity against an inclusive Saturday reporting calendar.
+
+    Totals use observed values only and are incomplete when coverage is below
+    100%. ``common`` trims to the overlap of first/last valid weeks for every
+    supplied pathogen; it never removes interior gaps. Longest-run ties use
+    the earliest run. Missing weeks break runs and censor adjacent run edges.
+    """
+    if (isinstance(activity_threshold, bool) or not isinstance(activity_threshold, Real)
+            or not math.isfinite(activity_threshold) or not 0 <= activity_threshold <= 100):
+        raise ValueError("Activity threshold must be a finite number between 0 and 100.")
+    if comparison_mode not in {"available", "common"}:
+        raise ValueError("Comparison mode must be 'available' or 'common'.")
+    requested_start = _as_utc_timestamp(start)
+    requested_end = _as_utc_timestamp(end)
+    if pd.isna(requested_start) or pd.isna(requested_end) or requested_start > requested_end:
+        raise ValueError("Reporting-window dates must be valid and ordered.")
+    requested_start, requested_end = requested_start.normalize(), requested_end.normalize()
+    calendar = pd.date_range(requested_start, requested_end, freq="W-SAT")
+    if calendar.empty:
+        raise ValueError("The requested reporting window contains no Saturday reporting weeks.")
+    dates = pd.to_datetime(series["mmwrweek_end"], errors="raise", utc=True)
+    if dates.isna().any() or dates.dt.dayofweek.ne(5).any() or dates.ne(dates.dt.normalize()).any():
+        raise ValueError("Reporting dates must be Saturday week-end dates at midnight.")
+    source = series.assign(mmwrweek_end=dates)
+    if source.pathogen.isna().any() or source.duplicated(["pathogen", "mmwrweek_end"]).any():
+        raise ValueError("Activity summaries require unique, non-missing pathogen-week keys.")
     window = normalize_nrevss_metrics(
-        series.loc[series["mmwrweek_end"].between(_as_utc_timestamp(start), _as_utc_timestamp(end))]
+        source.loc[dates.between(requested_start, requested_end)]
     )
     if window.empty:
         raise ValueError("The requested reporting window contains no observations.")
+    if comparison_mode == "common":
+        bounds = window.dropna(subset=["percent_pos"]).groupby("pathogen").mmwrweek_end.agg(["min", "max"])
+        if len(bounds) != source.pathogen.nunique() or bounds["min"].max() > bounds["max"].min():
+            raise ValueError("No shared observation period has valid positivity for every selected pathogen.")
+        calendar = pd.date_range(bounds["min"].max(), bounds["max"].min(), freq="W-SAT")
+        window = window.loc[window.mmwrweek_end.between(calendar[0], calendar[-1])]
 
     rows: list[dict[str, object]] = []
-    for pathogen, group in window.groupby("pathogen", sort=True):
+    for pathogen, source_group in source.groupby("pathogen", sort=True):
+        group = window.loc[window.pathogen.eq(pathogen)].sort_values("mmwrweek_end")
+        values = group.set_index("mmwrweek_end").percent_pos.reindex(calendar)
         valid = group.dropna(subset=["percent_pos"])
-        peak_row = valid.loc[valid["percent_pos"].idxmax()] if not valid.empty else None
+        peak_week = values.idxmax() if values.notna().any() else None
         rows.append(
             {
                 "pathogen": pathogen,
-                "pathogen_label": group["pathogen_label"].iloc[0],
-                "weeks_observed": int(valid["mmwrweek_end"].nunique()),
-                "peak_percent_positive": float(peak_row["percent_pos"]) if peak_row is not None else float("nan"),
-                "peak_week": peak_row["mmwrweek_end"].date().isoformat() if peak_row is not None else None,
+                "pathogen_label": source_group["pathogen_label"].iloc[0],
+                "requested_start": requested_start.date().isoformat(),
+                "requested_end": requested_end.date().isoformat(),
+                "window_start": calendar[0].date().isoformat(),
+                "window_end": calendar[-1].date().isoformat(),
+                "comparison_mode": comparison_mode,
+                "expected_weeks": len(calendar),
+                "weeks_reported": len(group),
+                "weeks_observed": len(valid),
+                "weeks_without_reports": len(calendar) - len(group),
+                "weeks_with_unusable_positivity": len(group) - len(valid),
+                "coverage_percent": 100 * len(valid) / len(calendar),
+                "coverage_complete": len(valid) == len(calendar),
+                "peak_percent_positive": float(values.max()),
+                "peak_week": peak_week.date().isoformat() if peak_week is not None else None,
                 "mean_percent_positive": float(valid["percent_pos"].mean()),
                 "activity_area": float(valid["percent_pos"].sum(min_count=1)),
                 "weeks_at_or_above_threshold": (
                     int((valid["percent_pos"] >= activity_threshold).sum()) if not valid.empty else pd.NA
                 ),
                 "threshold_percent": activity_threshold,
+                **_activity_spells(values, activity_threshold),
             }
         )
     result = pd.DataFrame(rows)
-    result["weeks_at_or_above_threshold"] = result["weeks_at_or_above_threshold"].astype("Int64")
+    for column in ("weeks_at_or_above_threshold", "active_spell_count", "longest_active_run_weeks"):
+        result[column] = result[column].astype("Int64")
+    for column in ("longest_run_left_censored", "longest_run_right_censored"):
+        result[column] = result[column].astype("boolean")
     return result.sort_values("peak_percent_positive", ascending=False).reset_index(drop=True)
 
 
