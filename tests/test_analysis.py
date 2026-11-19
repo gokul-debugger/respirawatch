@@ -118,7 +118,7 @@ def test_zero_test_weeks_are_not_measured_zero_positivity(national_series):
 
 def test_all_missing_group_remains_explicitly_unscored(national_series):
     source = national_series.loc[national_series.pathogen.eq("RSV")].iloc[:4].copy()
-    source["percent_pos"] = float("nan")
+    source[["percent_pos", "percent_pos_raw"]] = float("nan")
 
     result = activity_summary(source, start="2019-07-01", end="2019-08-01").iloc[0]
 
@@ -132,9 +132,9 @@ def test_all_missing_group_remains_explicitly_unscored(national_series):
 
 def test_measured_zero_positivity_is_still_a_valid_observation(national_series):
     source = national_series.loc[national_series.pathogen.eq("RSV")].iloc[:1].copy()
-    source["tests"] = 100
-    source["detections"] = 0
-    source["percent_pos"] = 0.0
+    source[["tests", "tests_raw"]] = 100
+    source[["detections", "detections_raw"]] = 0
+    source[["percent_pos", "percent_pos_raw"]] = 0.0
 
     result = activity_summary(source, start="2019-07-01", end="2019-08-01").iloc[0]
 
