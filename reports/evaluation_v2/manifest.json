@@ -1,0 +1,81 @@
+{
+  "evaluation_version": 2,
+  "generated_at_utc": "2026-11-19T09:42:49.408601+00:00",
+  "protocol": {
+    "horizons": [
+      4,
+      8,
+      12
+    ],
+    "min_train_weeks": 156,
+    "step_weeks": 13,
+    "tuning_horizon": 12,
+    "tuning_folds": 2,
+    "bootstrap_samples": 2000,
+    "bootstrap_block_origins": 4,
+    "seed": 2026
+  },
+  "optimizer": {
+    "method": "L-BFGS-B",
+    "maxfun": 100000,
+    "maxiter": 4000
+  },
+  "source_reporting_through": "2026-10-10T00:00:00+00:00",
+  "snapshot_sha256": "3bee19b4cd430d8c5511f49c246861c3d1df3e8c1093d3e11184e7ecb9173c7e",
+  "reference_manifest_sha256": "1b9240e1e9fa13905f030a031db31d61032455daca97e5560d76e89647d573dc",
+  "reused_models": [
+    "Persistence",
+    "Seasonal naive",
+    "Tuned Holt-Winters",
+    "Tuned Prophet"
+  ],
+  "new_model": "Tuned Holt-Winters v2",
+  "python": "3.14.5",
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "packages": {
+    "numpy": "2.5.4",
+    "pandas": "2.3.3",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "prophet": "1.5.0"
+  },
+  "source_code_sha256": {
+    "src/respirawatch/__init__.py": "0b12611d02682bd2b4976d901d02c86c4ad53c59a7522b2f2934845989860628",
+    "src/respirawatch/forecasting.py": "3f9ee6d8143460df1465294f3ca926f48cbba53987dd60fa3a7469a0e2b0407e",
+    "src/respirawatch/evaluation.py": "638f2ce6dd2b817a1d5f3d6b102da485f868bb297bdded8191394d34074e6d33",
+    "src/respirawatch/holt_winters_v2.py": "522d83c19171e8d0a027d159617b3aa2ae8b5a669656f25137033ce60fbfa17f",
+    "src/respirawatch/evaluation_v2.py": "2139920349c529a55e369105bb2f36edbe6c632d92cd0d363a217c21cb52d1ef",
+    "scripts/evaluate_forecasts.py": "b5263d3743e3abb53fa625b19b69b21e0c9ac34fbd2ab4e08871e656d75353eb",
+    "scripts/evaluate_forecasts_v2.py": "e1e49063cb8336692727b07aad7c489c0059f4fda16a34ebe795f8862ce8df28"
+  },
+  "interpretation": "Post-hoc optimizer-budget sensitivity analysis on the same revised snapshot; not new independent validation.",
+  "reference_policy": "V1 forecasts are reused unchanged; only Holt-Winters v2 is fitted anew.",
+  "files_sha256": {
+    "README.md": "a755350d14dc230c0142c7ed9d2779182d824c34e1965714b57023ab7aa7a47f",
+    "by_season.csv": "b7e883ada0fe3844fa58924da94fc706a4eca3a2309ec934634f13654a92bc10",
+    "comparison_v1_v2.csv": "54e37f2daa6e66cef55bf4295f3dc1951705b1d58662de7a3d72c015764149b7",
+    "fit_diagnostics.csv": "5afe58d603cf0cdf38377605f9766ad16a24774b4ef32bbb5914114f26b72c7e",
+    "origins.csv": "36ddf97e76003236cc94e350a94b840c7bf40567823bc920d60aabf5618abd1b",
+    "predictions.csv": "db907d184dbf903131b27f2c8e7cb663f661205101eeebdd0896005b2c0a3228",
+    "reference/by_season.csv": "0fce57a89d313481b0eb56005500c6e50431b1c1e3adb26ea47b975b2b3f71a6",
+    "reference/manifest.json": "1b9240e1e9fa13905f030a031db31d61032455daca97e5560d76e89647d573dc",
+    "reference/origins.csv": "d853145620022b8870444aaee68d40b7ef6e50397d17b6fb3006454edba5c115",
+    "reference/predictions.csv": "a66169b92afb9492b492d37ef07915118dd67766d393a1b86c6300d964786687",
+    "reference/seasonal_peaks.csv": "470f1ca95171241cb353d54fb5441b644cd0931ed4cc049cf0db2f5b4facf0de",
+    "reference/snapshot.csv": "3bee19b4cd430d8c5511f49c246861c3d1df3e8c1093d3e11184e7ecb9173c7e",
+    "reference/source_manifest.json": "ebb2092af9b173fc3431381df740a84b32ef684fc60b9fd1b5becb5365c7e804",
+    "reference/summary.csv": "f6a86056103c287163d50e7ecf2bc53f887cd37f89f07537af63c5d3d30c4908",
+    "requirements.txt": "6c1f66f9af36d88a5f3549338d64d0d951f9b518bed5928751e1e9bc4815087f",
+    "seasonal_peaks.csv": "68aadb3b054ef90ef3a6de12baabcaa7dd83802d8dc426e559b2a4925864676a",
+    "snapshot.csv": "3bee19b4cd430d8c5511f49c246861c3d1df3e8c1093d3e11184e7ecb9173c7e",
+    "source_code/scripts/evaluate_forecasts.py": "b5263d3743e3abb53fa625b19b69b21e0c9ac34fbd2ab4e08871e656d75353eb",
+    "source_code/scripts/evaluate_forecasts_v2.py": "e1e49063cb8336692727b07aad7c489c0059f4fda16a34ebe795f8862ce8df28",
+    "source_code/src/respirawatch/__init__.py": "0b12611d02682bd2b4976d901d02c86c4ad53c59a7522b2f2934845989860628",
+    "source_code/src/respirawatch/evaluation.py": "638f2ce6dd2b817a1d5f3d6b102da485f868bb297bdded8191394d34074e6d33",
+    "source_code/src/respirawatch/evaluation_v2.py": "2139920349c529a55e369105bb2f36edbe6c632d92cd0d363a217c21cb52d1ef",
+    "source_code/src/respirawatch/forecasting.py": "3f9ee6d8143460df1465294f3ca926f48cbba53987dd60fa3a7469a0e2b0407e",
+    "source_code/src/respirawatch/holt_winters_v2.py": "522d83c19171e8d0a027d159617b3aa2ae8b5a669656f25137033ce60fbfa17f",
+    "source_manifest.json": "ebb2092af9b173fc3431381df740a84b32ef684fc60b9fd1b5becb5365c7e804",
+    "summary.csv": "61c9583b9c975db86a4d6a06a7f34770e416de51a0ad9619f8f13057b682be2a"
+  }
+}
