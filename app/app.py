@@ -15,7 +15,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from respirawatch.analysis import activity_summary, audit_weekly_completeness, load_snapshot  # noqa: E402
-from respirawatch.features import pairwise_correlations, weekly_positivity_matrix  # noqa: E402
+from respirawatch.cocirculation import AssociationProtocol, cocirculation_summary  # noqa: E402
+from respirawatch.features import weekly_positivity_matrix  # noqa: E402
 
 
 st.set_page_config(page_title="RespiraWatch", page_icon="RW", layout="wide")
@@ -32,6 +33,84 @@ def load_dashboard_snapshot() -> tuple[pd.DataFrame, dict[str, object]]:
 
 def format_timestamp(value: pd.Timestamp) -> str:
     return value.tz_convert("UTC").strftime("%d %b %Y") if value.tzinfo else value.strftime("%d %b %Y")
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def load_cocirculation(matrix: pd.DataFrame, protocol: AssociationProtocol) -> tuple[pd.DataFrame, pd.DataFrame]:
+    return cocirculation_summary(matrix, protocol)
+
+
+def render_cocirculation(window: pd.DataFrame) -> None:
+    """Compare matched raw and nuisance-adjusted associations without fitting forecasts."""
+    matrix = weekly_positivity_matrix(window)
+    protocol = AssociationProtocol()
+    with st.spinner("Calculating paired associations..."):
+        association, sensitivity = load_cocirculation(matrix, protocol)
+    if association.empty:
+        st.warning("The chosen period has too few overlapping observations for association analysis.")
+        return
+    st.subheader("Co-circulation associations")
+    first, second, third = st.columns(3)
+    first.metric("Pathogen pairs", len(association))
+    second.metric("Adjusted pairs", int(association.adjusted_status.eq("ok").sum()))
+    third.metric("Paired weeks", f"{association.overlapping_weeks.min()}-{association.overlapping_weeks.max()}")
+    if association[["residual_lag1_a", "residual_lag1_b"]].abs().gt(.8).any().any():
+        st.warning("High residual serial dependence remains (lag-one correlation above 0.8). Short-block intervals "
+                   "may be too narrow. Longer-block sensitivities are retained; none of these diagnostics certifies stationarity.")
+    view = st.radio("Association view", ["Adjusted Pearson", "Raw Pearson", "Raw Spearman"],
+                    horizontal=True, key="association_view")
+    column = {"Adjusted Pearson": "adjusted_pearson_r", "Raw Pearson": "raw_pearson_r",
+              "Raw Spearman": "raw_spearman_r"}[view]
+    if association[column].notna().any():
+        heatmap_values = pd.DataFrame(index=sorted(matrix.columns), columns=sorted(matrix.columns), dtype=float)
+        for row in association.itertuples():
+            heatmap_values.loc[row.pathogen_a, row.pathogen_b] = getattr(row, column)
+            heatmap_values.loc[row.pathogen_b, row.pathogen_a] = getattr(row, column)
+        st.plotly_chart(
+            px.imshow(heatmap_values, text_auto=".2f", color_continuous_scale="RdBu", zmin=-1, zmax=1,
+                      aspect="auto", title=f"{view}: contemporaneous pairwise associations",
+                      labels={"color": "Correlation", "x": "Pathogen", "y": "Pathogen"}),
+            use_container_width=True,
+        )
+    elif view == "Adjusted Pearson":
+        st.warning("Adjusted estimates require at least 104 paired weeks and measurable residual variation. "
+                   "Unsupported pairs remain unscored; raw estimates and diagnostics are retained.")
+    else:
+        st.warning("Raw estimates require at least 20 paired weeks and variation in both series.")
+    st.dataframe(
+        association[["pathogen_a", "pathogen_b", "raw_pearson_r", "adjusted_pearson_r", "interval_low", "interval_high",
+                     "overlapping_weeks", "adjusted_status"]],
+        column_config={
+            "pathogen_a": "Pathogen A", "pathogen_b": "Pathogen B",
+            "raw_pearson_r": st.column_config.NumberColumn("Raw r", format="%.3f"),
+            "adjusted_pearson_r": st.column_config.NumberColumn("Adjusted r", format="%.3f"),
+            "interval_low": st.column_config.NumberColumn("Adjusted interval: lower", format="%.3f"),
+            "interval_high": st.column_config.NumberColumn("Adjusted interval: upper", format="%.3f"),
+            "overlapping_weeks": "Paired weeks", "adjusted_status": "Adjustment status",
+        }, use_container_width=True, hide_index=True,
+    )
+    st.caption(f"Raw and adjusted estimates use identical matched weeks per pair. Adjustment removes a fitted linear trend "
+               f"and two annual Fourier harmonics, not all confounding. Intervals are pointwise 95% paired circular-block "
+               f"residual bootstrap estimates: {protocol.bootstrap_samples:,} replicates with {protocol.primary_block_weeks}-week "
+               "primary blocks. The nuisance model is refitted in each resample; calendar gaps are retained, with end-to-start wraps.")
+    with st.expander("Pair coverage and diagnostics"):
+        st.dataframe(
+            association[["pathogen_a", "pathogen_b", "first_overlap_week", "last_overlap_week", "span_weeks",
+                         "overlapping_weeks", "paired_coverage_percent", "raw_spearman_r", "raw_status",
+                         "trend_season_r2_a", "trend_season_r2_b", "residual_lag1_a", "residual_lag1_b",
+                         "bootstrap_valid", "bootstrap_samples", "interval_status"]],
+            use_container_width=True, hide_index=True,
+        )
+    with st.expander("Block-length sensitivity"):
+        st.dataframe(sensitivity, use_container_width=True, hide_index=True)
+    st.download_button("Download association results", association.to_csv(index=False).encode("utf-8"),
+                       file_name="cocirculation_associations.csv", mime="text/csv")
+    st.caption("All pairs are reported in alphabetical order, not selected by the largest correlation. "
+               "Four-, thirteen-, twenty-six-, and fifty-two-week block sensitivities are shown separately; "
+               "no narrowest-interval selection is performed. Intervals require at least four block lengths of usable observations. "
+               "These are not simultaneous intervals or multiplicity-adjusted hypothesis tests. Residual nonstationarity, "
+               "changing laboratory participation, and nonrandom reporting gaps can invalidate uncertainty estimates. "
+               "Associations do not establish biological competition, replacement, or causation.")
 
 
 def render_activity_overview(series: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp, threshold: float) -> None:
@@ -285,26 +364,7 @@ with overview_tab:
     render_activity_overview(series.loc[series.pathogen.isin(selected_pathogens)], start_date, end_date, threshold)
 
 with association_tab:
-    matrix = weekly_positivity_matrix(window)
-    association = pairwise_correlations(matrix)
-    if association.empty:
-        st.warning("The chosen period has too few overlapping observations for association analysis.")
-    else:
-        correlation_matrix = matrix.corr(method="spearman", min_periods=20)
-        heatmap = px.imshow(
-            correlation_matrix,
-            text_auto=".2f",
-            color_continuous_scale="RdBu",
-            zmin=-1,
-            zmax=1,
-            title="Spearman association between weekly positivity series",
-        )
-        st.plotly_chart(heatmap, use_container_width=True)
-        st.dataframe(association, use_container_width=True, hide_index=True)
-    st.caption(
-        "Associations describe co-circulation patterns in a shared surveillance system. They do not establish "
-        "biological competition, replacement, or causation."
-    )
+    render_cocirculation(window)
 
 with forecast_tab:
     render_forecast_evaluation()
@@ -358,6 +418,14 @@ not community prevalence or clinical severity. Recent values can be revised. The
 - No target values are imputed for model evaluation.
 - The dashboard ships a versioned national snapshot, refreshed from the official public CDC API on a scheduled workflow.
   It does not process patient-level data.
+
+### Co-circulation
+Raw and trend/season-adjusted Pearson estimates use identical paired weeks for each pathogen pair. Raw Spearman
+associations remain available. The adjustment is a fixed linear trend plus two annual Fourier harmonics; at least
+104 paired observations are required. Pointwise circular-block residual bootstrap intervals include refitting,
+valid-replicate counts, and fixed block-length sensitivity checks. Calendar gaps are retained, not imputed.
+All pairs are shown, including unsupported pairs. These exploratory intervals are not simultaneous tests or causal
+evidence, and unstable residual dependence or reporting processes can invalidate them.
 
 ### Forecast evaluation
 Persistence, seasonal naive, tuned Holt-Winters, and tuned Prophet use identical historical cutoffs. Model settings

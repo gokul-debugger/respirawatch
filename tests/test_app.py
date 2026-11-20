@@ -82,3 +82,33 @@ def test_no_shared_activity_period_does_not_hide_forecast_evaluation() -> None:
     assert not app.exception
     assert any("No shared observation period" in message.value for message in app.warning)
     assert any(heading.value == "Forecast evaluation" for heading in app.subheader)
+
+
+@pytest.mark.parametrize("view", ["Adjusted Pearson", "Raw Pearson", "Raw Spearman"])
+def test_dashboard_retains_raw_and_adjusted_associations_without_changing_forecasts(view: str) -> None:
+    app = AppTest.from_file(str(APP), default_timeout=30).run()
+    app.radio(key="association_view").set_value(view).run()
+
+    assert not app.exception
+    results = next(table.value for table in app.dataframe if "adjusted_pearson_r" in table.value)
+    sensitivity = next(table.value for table in app.dataframe if "block_weeks" in table.value)
+    assert len(results) == 21 and results.adjusted_status.eq("ok").all()
+    assert set(sensitivity.block_weeks) == {4, 8, 13, 26, 52} and len(sensitivity) == 105
+    assert any("High residual serial dependence" in message.value for message in app.warning)
+    assert app.radio(key="forecast_protocol").value == "Short horizons"
+    assert app.radio(key="activity_period").value == "Requested window"
+
+
+def test_short_association_windows_keep_raw_estimates_and_explicit_adjusted_support_warnings() -> None:
+    app = AppTest.from_file(str(APP), default_timeout=30).run()
+    app.date_input[0].set_value(("2025-01-04", "2025-12-27")).run()
+
+    assert not app.exception
+    results = next(table.value for table in app.dataframe if "adjusted_pearson_r" in table.value)
+    assert results.raw_pearson_r.notna().all()
+    assert results.adjusted_pearson_r.isna().all()
+    assert results.adjusted_status.eq("insufficient_overlap").all()
+    assert any("at least 104 paired weeks" in message.value for message in app.warning)
+    app.radio(key="association_view").set_value("Raw Spearman").run()
+    assert not app.exception
+    assert any(heading.value == "Forecast evaluation" for heading in app.subheader)
