@@ -4,7 +4,14 @@ RespiraWatch is a reproducible public-health surveillance project for analyzing 
 
 It is a population-level surveillance and analytics tool. It does not diagnose infection, estimate individual risk, or provide medical advice.
 
-[Open the hosted dashboard](https://respirawatch.streamlit.app/). Viewer access is controlled through Streamlit's sharing settings; deployment does not make the source repository public.
+<p>
+  <a href="https://respirawatch.streamlit.app/"><img src="https://img.shields.io/badge/Live_Dashboard-Open_RespiraWatch-167D8D?style=for-the-badge&logo=streamlit&logoColor=white" alt="Open the hosted RespiraWatch dashboard"></a>
+  <a href="#run-locally"><img src="https://img.shields.io/badge/Setup-Run_Locally-455A64?style=for-the-badge&logo=python&logoColor=white" alt="Set up and run RespiraWatch locally"></a>
+  <a href="https://github.com/gokul-debugger/respirawatch/actions"><img src="https://img.shields.io/badge/Checks-GitHub_Actions-2457A7?style=for-the-badge&logo=githubactions&logoColor=white" alt="View RespiraWatch workflow runs"></a>
+  <a href="CITATION.cff"><img src="https://img.shields.io/badge/Research-Citation-8B6508?style=for-the-badge&logo=readthedocs&logoColor=white" alt="Read the RespiraWatch citation information"></a>
+</p>
+
+Viewer access is controlled through Streamlit's sharing settings; deployment does not make the source repository public. The checks button opens the repository's workflow runs and is not a public build-status badge.
 
 ## Research objectives
 
