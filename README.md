@@ -4,6 +4,8 @@ RespiraWatch is a reproducible public-health surveillance project for analyzing 
 
 It is a population-level surveillance and analytics tool. It does not diagnose infection, estimate individual risk, or provide medical advice.
 
+Source: CDC NREVSS. This independent project is not affiliated with or endorsed by CDC, HHS, or the U.S. Government.
+
 <p>
   <a href="https://respirawatch.streamlit.app/"><img src="https://img.shields.io/badge/Live_Dashboard-Open_RespiraWatch-167D8D?style=for-the-badge&logo=streamlit&logoColor=white" alt="Open the hosted RespiraWatch dashboard"></a>
   <a href="#run-locally"><img src="https://img.shields.io/badge/Setup-Run_Locally-455A64?style=for-the-badge&logo=python&logoColor=white" alt="Set up and run RespiraWatch locally"></a>
@@ -163,7 +165,7 @@ Forecasts are experimental surveillance-support outputs. They must not guide cli
 
 ## Citation
 
-If you build on RespiraWatch, cite the project and the CDC NREVSS data source. See [CITATION.cff](CITATION.cff).
+If you build on RespiraWatch, cite the software version used and the CDC NREVSS data source separately. Software citation metadata, including the author ORCID, is available in [CITATION.cff](CITATION.cff).
 
 ## Author
 

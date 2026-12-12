@@ -9,3 +9,9 @@ data/processed/*.csv
 reports/*.html
 reports/*.png
 .pytest_cache/
+
+# Local manuscript workspace and personal notes
+/paper/
+/docs/PROJECT_GUIDE.md
+/scripts/build_paper_results.py
+/tests/test_paper_results.py
