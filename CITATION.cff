@@ -1,10 +1,36 @@
 cff-version: 1.2.0
-message: "If you use RespiraWatch, please cite the project and its CDC NREVSS data source."
-title: "RespiraWatch: Reproducible Respiratory Virus Surveillance Analytics"
-version: 0.1.0
-date-released: 2026-10-17
+type: software
+message: "If you use RespiraWatch, cite the software version used and the CDC NREVSS data source separately."
+title: "RespiraWatch: Respiratory-Virus Surveillance Analytics and Retrospective Forecast Evaluation"
+abstract: >-
+  Software for analyzing aggregate weekly U.S. respiratory-virus laboratory
+  surveillance data from CDC NREVSS. It provides coverage-aware activity
+  summaries, continuous activity duration, exploratory co-circulation analysis,
+  and retrospective forecast evaluation using revised historical observations.
+  The analyses do not establish biological causation, prospective forecasting
+  performance, infection prevalence, or clinical validity. The dashboard does
+  not collect patient data or provide individual diagnosis or medical advice.
 authors:
-  - family-names: Krishna
-    given-names: Gokul
+  - given-names: Gokul
+    family-names: Krishna
+    orcid: "https://orcid.org/0009-0007-5525-8059"
+version: "0.1.0"
 license: MIT
 repository-code: "https://github.com/gokul-debugger/respirawatch"
+url: "https://github.com/gokul-debugger/respirawatch"
+keywords:
+  - respiratory virus surveillance
+  - CDC NREVSS
+  - time series
+  - retrospective forecast evaluation
+  - co-circulation
+  - reproducible software
+references:
+  - type: data
+    title: >-
+      Percent positivity of respiratory viruses by nucleic acid amplification
+      tests (NAATs), as reported on the National Respiratory and Enteric Virus
+      Surveillance System (NREVSS) Dashboard
+    authors:
+      - name: "Centers for Disease Control and Prevention"
+    url: "https://data.cdc.gov/Laboratory-Surveillance/Percent-positivity-of-respiratory-viruses-by-nucle/rgnm-fkqb"
