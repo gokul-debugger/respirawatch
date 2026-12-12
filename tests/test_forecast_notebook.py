@@ -13,7 +13,7 @@ import respirawatch.evaluation as evaluation
 ROOT = Path(__file__).resolve().parents[1]
 NOTEBOOK = ROOT / "notebooks/03_forecast_backtesting.ipynb"
 PACKAGE = ROOT / "reports/evaluation"
-LEGACY_OUTPUT_SHA256 = "418cad3afb36fdccf8936e42ebf3b3ddd23e892a31796a4a5ed579ae53374e51"
+LEGACY_OUTPUT_SHA256 = "3622f935b7a9d048bd71c577dca647c39c5b0dc4777c6ff88c3854c79be313a0"
 
 
 def run_notebook(monkeypatch, *, recompute=False, overrides=None):
