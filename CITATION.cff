@@ -14,7 +14,10 @@ authors:
   - given-names: Gokul
     family-names: Krishna
     orcid: "https://orcid.org/0009-0007-5525-8059"
-version: "0.1.0"
+version: "0.1.0+git.8f98fbb"
+doi: "10.5281/zenodo.25127503"
+commit: "8f98fbbf14cae0c512df271d0cb06a6497eec070"
+date-released: "2026-12-12"
 license: MIT
 repository-code: "https://github.com/gokul-debugger/respirawatch"
 url: "https://github.com/gokul-debugger/respirawatch"
