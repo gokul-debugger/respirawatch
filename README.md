@@ -11,6 +11,7 @@ Source: CDC NREVSS. This independent project is not affiliated with or endorsed 
   <a href="#run-locally"><img src="https://img.shields.io/badge/Setup-Run_Locally-455A64?style=for-the-badge&logo=python&logoColor=white" alt="Set up and run RespiraWatch locally"></a>
   <a href="https://github.com/gokul-debugger/respirawatch/actions"><img src="https://img.shields.io/badge/Checks-GitHub_Actions-2457A7?style=for-the-badge&logo=githubactions&logoColor=white" alt="View RespiraWatch workflow runs"></a>
   <a href="CITATION.cff"><img src="https://img.shields.io/badge/Research-Citation-8B6508?style=for-the-badge&logo=readthedocs&logoColor=white" alt="Read the RespiraWatch citation information"></a>
+  <a href="https://doi.org/10.5281/zenodo.25127503"><img src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25127503-1682D4?style=for-the-badge&logo=zenodo&logoColor=white" alt="Cite the RespiraWatch software archive"></a>
 </p>
 
 Viewer access is controlled through Streamlit's sharing settings; deployment does not make the source repository public. The checks button opens the repository's workflow runs and is not a public build-status badge.
@@ -165,7 +166,11 @@ Forecasts are experimental surveillance-support outputs. They must not guide cli
 
 ## Citation
 
-If you build on RespiraWatch, cite the software version used and the CDC NREVSS data source separately. Software citation metadata, including the author ORCID, is available in [CITATION.cff](CITATION.cff).
+If you build on RespiraWatch, cite the software version used and the CDC NREVSS
+data source separately. The archived source snapshot
+[0.1.0+git.8f98fbb](https://doi.org/10.5281/zenodo.25127503) is available on
+Zenodo. Software citation metadata, including the author ORCID, is available in
+[CITATION.cff](CITATION.cff).
 
 ## Author
 
