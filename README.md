@@ -1,5 +1,7 @@
 # RespiraWatch
 
+Case study and project notes: [debuggerpaco.pages.dev/respirawatch](https://debuggerpaco.pages.dev/respirawatch/)
+
 RespiraWatch is a reproducible public-health surveillance project for analyzing weekly U.S. respiratory-virus laboratory data. It studies circulation patterns for respiratory syncytial virus (RSV), human metapneumovirus (HMPV), rhinovirus/enterovirus (RV/EV), SARS-CoV-2, adenovirus, parainfluenza, and common human coronaviruses.
 
 It is a population-level surveillance and analytics tool. It does not diagnose infection, estimate individual risk, or provide medical advice.
