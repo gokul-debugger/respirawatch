@@ -1,8 +1,8 @@
 {
   "source": "https://data.cdc.gov/resource/rgnm-fkqb.json",
   "geographic_level": "National",
-  "source_snapshot": "nrevss_2026-12-17T021134Z.csv",
-  "source_max_reporting_week": "2026-12-05T00:00:00+00:00",
-  "generated_at_utc": "2026-12-17T02:11:34.915622+00:00",
-  "rows": 2690
+  "source_snapshot": "nrevss_2026-12-24T022246Z.csv",
+  "source_max_reporting_week": "2026-12-12T00:00:00+00:00",
+  "generated_at_utc": "2026-12-24T02:22:46.820071+00:00",
+  "rows": 2697
 }
